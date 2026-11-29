@@ -90,10 +90,62 @@
     alert(`${aviso || 'A Clara não respondeu. Uma mensagem local segura foi criada.'}\n\nA oferta pode ser revisada normalmente antes de salvar.`);
   }
 
+
+  // Renata: geração determinística no navegador, sem depender da API de IA.
+  const perfilAtual = new URLSearchParams(window.location.search).get('perfil') || '';
+  const modoLocal = perfilAtual.toLowerCase() === 'renata' || window.location.hostname === 'usuario2.achoulevoubot.uk';
+  const textoBotaoLocal = '📝 Gerar mensagem';
+  if (modoLocal) btnGerar.innerText = textoBotaoLocal;
+
+  function valorOferta(valor) {
+    const s = limpar(valor).replace(/^R\$\s*/i, '').trim();
+    if (!/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$|^\d+\.\d{1,2}$/.test(s)) return null;
+    const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(?:\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function moedaOferta(n) {
+    return n.toLocaleString('pt-BR', {style:'currency', currency:'BRL'}).replace(/\u00a0/g,' ');
+  }
+  function gerarLocal(dados) {
+    const link = dados.link.replace(/[),.;]+$/, '');
+    let u;
+    try { u = new URL(link); } catch {}
+    if (!u || !['http:','https:'].includes(u.protocol) || !u.hostname || u.username || u.password) throw new Error('Cole um link de afiliado válido.');
+    const h = u.hostname.toLowerCase().replace(/\.$/, '');
+    const pertence = d => h === d || h.endsWith('.'+d);
+    let cta = 'COMPRE AQUI';
+    if (['shopee.com.br','shopee.com','shp.ee','collshp.com'].some(pertence)) cta = 'COMPRE NA SHOPEE';
+    else if (['mercadolivre.com.br','mercadolivre.com','mercadolibre.com','meli.la'].some(pertence)) cta = 'COMPRE NO MERCADO LIVRE';
+    else if (['amazon.com.br','amazon.com','amzn.to','a.co'].some(pertence)) cta = 'COMPRE NA AMAZON';
+    const de = valorOferta(dados.precoDe);
+    const por = valorOferta(dados.precoPor);
+    const nome = limpar(dados.produto).replace(/[*_~]/g,'').slice(0,150);
+    const linhas = ['🚨 *ACHADINHO IMPERDÍVEL!* 😍', '', 'Olha essa oportunidade de economizar! 🔥', ''];
+    if (nome && !/^(?:buscando|carregando|oferta especial|produto não identificado|não informado|não encontrado|produto|[-–]+)[.!… ]*$/i.test(nome)) linhas.push('📦 *'+nome+'*','');
+    if (por !== null) {
+      if (de !== null && de > por) linhas.push('❌ De: ~'+moedaOferta(de)+'~', '🔥 Por: *'+moedaOferta(por)+'*');
+      else linhas.push('🔥 Por apenas: *'+moedaOferta(por)+'*');
+    } else linhas.push('💰 Confira o preço no link.');
+    if (dados.cupom && !/^(?:0|não informado)$/i.test(dados.cupom)) linhas.push('🎫 *Cupom:* '+dados.cupom);
+    linhas.push('', '⏳ Aproveite enquanto a oferta estiver disponível!', '', '🛒 *'+cta+':*', '👇 '+link, '', '⚠️ Preço e disponibilidade sujeitos a alteração.');
+    return {ok:true,provider:'local',model:'template-padrao',fallback:false,mensagem:linhas.join('\n')};
+  }
+
   async function gerarMensagem() {
     if (geracaoEmAndamento) return geracaoEmAndamento;
 
     const dados = dadosDaTela();
+    if (modoLocal) {
+      try {
+        const resultado = gerarLocal(dados);
+        aplicarMensagem(resultado.mensagem);
+        btnGerar.innerText = textoBotaoLocal;
+        return resultado;
+      } catch (error) {
+        alert(error.message);
+        return null;
+      }
+    }
     if (!dados.produto || /buscando/i.test(dados.produto)) {
       alert('Puxe os dados primeiro ou preencha o produto manualmente!');
       return null;
