@@ -11,7 +11,7 @@
     <script>
         (function () {
             try {
-                const UI_VERSION = '98';
+                const UI_VERSION = '100';
                 const VERSION_KEY = 'achou_levou_ui_version';
                 const previousVersion = localStorage.getItem(VERSION_KEY);
 
@@ -123,7 +123,10 @@
                     <div><strong>Produto</strong><small>Cole o link da oferta</small></div>
                 </div>
 
-                <label for="input-link">Link do produto</label>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                    <label for="input-link" style="margin:0;">Link do produto</label>
+                    <button type="button" id="btn-colar-link" class="btn-main soft" style="width:auto;min-height:40px;padding:8px 14px;margin:0;white-space:nowrap;">📋 Colar link</button>
+                </div>
                 <input type="text" id="input-link" placeholder="Cole aqui o link da Shopee, Mercado Livre, Amazon ou Magalu">
 
                 <label for="select-loja">Loja</label>
@@ -252,6 +255,50 @@
     <script src="shared-offers-client.js?v=98"></script>
     <script src="achou-levou-v2.js?v=93"></script>
     <script src="verified-bot-transfer.js?v=94"></script>
+    <script id="achou-colar-link">
+        (() => {
+            const field = document.getElementById('input-link');
+            const button = document.getElementById('btn-colar-link');
+            if (!field || !button) return;
+            const notify = text => {
+                if (typeof window.appAlert === 'function') return window.appAlert(text);
+                window.alert(text);
+                return Promise.resolve();
+            };
+            const manualPaste = () => {
+                notify('O navegador não permitiu ler a área de transferência. Toque em OK e cole o novo link no campo selecionado.').then?.(() => {
+                    field.focus();
+                    field.select();
+                });
+                field.focus();
+                field.select();
+            };
+            button.addEventListener('click', async () => {
+                if (button.disabled) return;
+                button.disabled = true;
+                try {
+                    if (!navigator.clipboard?.readText) { manualPaste(); return; }
+                    let copied;
+                    try { copied = await navigator.clipboard.readText(); }
+                    catch { manualPaste(); return; }
+                    const link = String(copied || '').match(/https?:\/\/[^\s]+/i)?.[0] || '';
+                    let valid = false;
+                    try { const url = new URL(link); valid = ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname); } catch {}
+                    if (!valid) {
+                        notify('Nenhum link válido foi copiado. Copie o endereço do produto e tente novamente. O link anterior foi mantido.');
+                        return;
+                    }
+                    field.value = link;
+                    field.dispatchEvent(new Event('input', { bubbles: true }));
+                    field.dispatchEvent(new Event('change', { bubbles: true }));
+                    button.textContent = '✓ Colado';
+                    setTimeout(() => { button.textContent = '📋 Colar link'; }, 1000);
+                } finally {
+                    button.disabled = false;
+                }
+            });
+        })();
+    </script>
 
     <script>
         if ('serviceWorker' in navigator && !location.search.includes('safe=1')) {
