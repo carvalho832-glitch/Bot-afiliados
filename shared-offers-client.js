@@ -1,10 +1,9 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.2.0';
-  const API_BASE = 'https://bot-afiliados-1fwi.onrender.com';
-  const ENDPOINT = `${API_BASE}/shared/offers`;
-  const STORAGE_KEY = 'ofertas_achou_levou';
+  const VERSION = '2.0.0';
+  const ENDPOINTS = {julio:'https://bot.achoulevoubot.uk/saved-offers',renata:'https://usuario2.achoulevoubot.uk/saved-offers'};
+  const STORAGE_KEY = window.__achouOffersKey || ('ofertas_achou_levou:'+affiliateProfileId());
   const SYNC_MARKER = 'achou_levou_shared_sync_marker';
   const REQUEST_TIMEOUT_MS = 45000;
 
@@ -19,15 +18,12 @@
       const requested = clean(params.get('perfil') || params.get('bot') || params.get('usuario') || '');
       const saved = clean(localStorage.getItem('achou_levou_bot_profile') || '');
       const value = (requested || saved || 'julio').toLowerCase();
-      return ['renata', 'usuario2', 'user2', '2'].includes(value) ? 'renata' : 'julio';
+      return window.__achouOffersProfile || (['renata', 'usuario2', 'user2', '2'].includes(value) ? 'renata' : 'julio');
     } catch {
       return 'julio';
     }
   }
 
-  function localMode() {
-    return affiliateProfileId() === 'renata' || window.location.hostname === 'usuario2.achoulevoubot.uk';
-  }
 
   function affiliateProfileLabel(profileId = affiliateProfileId()) {
     return profileId === 'renata' ? 'Renata' : 'Júlio';
@@ -102,7 +98,7 @@
   }
 
   function offerFromScreen(extra = {}) {
-    const link = clean(byId('input-link')?.value || extra.link || '');
+    const link = clean(extra.link || window.__achouLevouOriginalShortUrl || byId('input-link')?.value || '');
     const message = clean(extra.message || messageFromScreen());
     return {
       source: extra.source || 'achou-levou-web',
@@ -157,14 +153,27 @@
     return normalized;
   }
 
+  const authStorageKey = () => 'achou_ofertas_access:'+affiliateProfileId();
+  function tokenForProfile(ask = true) {
+    let token = sessionStorage.getItem(authStorageKey()) || '';
+    if (!token && ask) {
+      token = clean(window.prompt('Código de acesso à fila de '+affiliateProfileLabel()+':') || '');
+      if (token) sessionStorage.setItem(authStorageKey(),token);
+    }
+    if (!token) throw new Error('Conecte a fila com o código de acesso do perfil.');
+    return token;
+  }
   async function request(path = '', options = {}) {
+    const profile = affiliateProfileId();
+    const token = tokenForProfile();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-      const response = await fetch(`${ENDPOINT}${path}`, {
+      const response = await fetch(`${ENDPOINTS[profile]}${path}`, {
         ...options,
         headers: {
           Accept: 'application/json',
+          Authorization: 'Bearer '+token,
           ...(options.body ? { 'Content-Type': 'application/json' } : {}),
           ...(options.headers || {})
         },
@@ -175,9 +184,11 @@
       const text = await response.text();
       let json = null;
       try { json = JSON.parse(text); } catch {}
+      if (response.status === 401) sessionStorage.removeItem(authStorageKey());
       if (!response.ok || !json?.ok) {
         throw new Error(json?.error || `A fila compartilhada respondeu com HTTP ${response.status}.`);
       }
+      if (json.profile !== profile) throw new Error('Servidor respondeu com perfil incorreto. Operação interrompida.');
       return json;
     } catch (error) {
       if (error?.name === 'AbortError') {
@@ -189,26 +200,7 @@
     }
   }
 
-  function readLocalOffers() {
-    // Refuse to overwrite invalid storage rather than silently discard old offers.
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const list = raw === null ? [] : JSON.parse(raw);
-    if (!Array.isArray(list)) throw new Error('A fila local está em formato inválido. Nenhuma oferta foi alterada.');
-    return list;
-  }
-
-  function asRemote(item, index = 0) {
-    if (typeof item === 'string') return {id:'legacy-'+index, message:item};
-    return {...item, id:item.id || 'legacy-'+index, message:clean(item.message || item.mensagem || item.texto || item.text), title:item.title || item.titulo || '', price:item.price || item.preco || '', oldPrice:item.oldPrice || item.precoAntigo || '', coupon:item.coupon || item.cupom || '', image:item.image || item.imagem || '', createdAt:item.createdAt || item.criadoEm || ''};
-  }
-
-  function localWriteRaw(items) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    window.dispatchEvent(new CustomEvent('achoulevou:ofertas-atualizadas', {detail:{total:items.length,shared:false}}));
-  }
-
   async function load({ apply = true } = {}) {
-    if (localMode()) return readLocalOffers().map(asRemote);
     const json = await request('');
     const offers = Array.isArray(json.offers) ? json.offers : [];
     if (apply) writeLocal(offers);
@@ -222,20 +214,6 @@
     const offer = offerFromScreen(input);
     if (!offer.message) throw new Error('A mensagem da oferta ainda não foi gerada.');
     if (!offer.link) throw new Error('O link de afiliado está vazio.');
-
-    if (localMode()) {
-      const list = readLocalOffers();
-      // Keep the original array and metadata, including offers already saved.
-      const originalLink = clean(window.__achouLevouOriginalShortUrl || offer.link);
-      const existing = list.map(asRemote).find(item => item.message === offer.message);
-      if (existing) return {ok:true,offer:existing,verified:true,local:true,offers:list.map(asRemote)};
-      const id = globalThis.crypto?.randomUUID?.() || 'local-'+Date.now()+'-'+Math.random().toString(36).slice(2);
-      const saved = {...offer,link:originalLink,id,createdAt:new Date().toISOString(),texto:offer.message,mensagem:offer.message,criadoEm:new Date().toISOString(),local:true};
-      localWriteRaw([saved,...list]);
-      const verified = readLocalOffers().map(asRemote);
-      if (!verified.some(item => item.id === id && item.message === offer.message)) throw new Error('Não foi possível confirmar a gravação local.');
-      return {ok:true,offer:saved,verified:true,local:true,offers:verified};
-    }
 
     const saved = await request('', {
       method: 'POST',
@@ -258,19 +236,12 @@
   }
 
   async function remove(id) {
-    if (localMode()) {
-      const list = readLocalOffers();
-      const kept = list.filter((item,index) => String(asRemote(item,index).id) !== String(id));
-      localWriteRaw(kept);
-      return {ok:true,local:true};
-    }
     const json = await request(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
     await load({ apply: true });
     return json;
   }
 
   async function clear() {
-    if (localMode()) {localWriteRaw([]);return {ok:true,local:true};}
     const json = await request('', { method: 'DELETE' });
     writeLocal([]);
     return json;
@@ -284,10 +255,44 @@
     ]));
   }
 
+  function mountQueueConnection() {
+    const saveButton = byId('btn-salvar');
+    if (!saveButton || byId('btn-conectar-fila')) return;
+    const btn=document.createElement('button');
+    btn.type='button';btn.id='btn-conectar-fila';btn.className='btn-main soft';
+    btn.textContent='☁️ Conectar fila de '+affiliateProfileLabel();
+    btn.addEventListener('click',async()=>{
+      try {await load();btn.textContent='✅ Fila de '+affiliateProfileLabel()+' conectada';}
+      catch(e){window.appAlert?.(e.message);}
+    });
+    saveButton.insertAdjacentElement('afterend',btn);
+    const old=localStorage.getItem('ofertas_achou_levou');
+    if (!old) return;
+    let items;try{items=JSON.parse(old);}catch{return;}
+    if (!Array.isArray(items)||!items.length)return;
+    const recover=document.createElement('button');
+    recover.type='button';recover.className='btn-main soft';
+    recover.textContent='Recuperar ofertas antigas';
+    recover.addEventListener('click',async()=>{
+      if (!window.confirm('Importar as ofertas antigas deste navegador para o servidor de '+affiliateProfileLabel()+'? Confirme apenas se todas pertencem a este perfil. A cópia original será preservada.')) return;
+      let count=0;
+      try {
+        for(const item of items){
+          const message=clean(typeof item==='string'?item:item.message||item.mensagem||item.texto||item.text);
+          const link=clean(item.link||message.match(/https?:\\/\\/[^\\s]+/)?.[0]||'').replace(/[),.;]+$/,'');
+          if(!message||!link)continue;
+          await request('',{method:'POST',body:JSON.stringify({message,link,title:item.title||item.titulo||'',price:item.price||item.preco||''})});count++;
+        }
+        await load();window.appAlert?.(count+' oferta(s) antigas recuperadas no perfil '+affiliateProfileLabel()+'.');
+      }catch(e){window.appAlert?.('Importação interrompida após '+count+' oferta(s): '+e.message);}
+    });
+    btn.insertAdjacentElement('afterend',recover);
+  }
+
   async function initialSync() {
     installAffiliateStatus();
-    // Do not replace the local queue with a cloud snapshot in Renata mode.
-    if (localMode()) return;
+    mountQueueConnection();
+    if (!sessionStorage.getItem(authStorageKey())) return;
 
     try {
       const before = signature(localOffers());
@@ -297,7 +302,6 @@
 
       if (before !== after && sessionStorage.getItem(SYNC_MARKER) !== marker) {
         sessionStorage.setItem(SYNC_MARKER, marker);
-        location.reload();
         return;
       }
       sessionStorage.removeItem(SYNC_MARKER);
@@ -319,15 +323,15 @@
 
     const original = button.innerText;
     button.disabled = true;
-    button.innerText = localMode() ? '💾 Salvando neste dispositivo...' : '☁️ Salvando no servidor...';
+    button.innerText = '☁️ Salvando na fila de '+affiliateProfileLabel()+'...';
 
     try {
-      if (localMode() && !messageFromScreen() && window.AchouLevouOpenAI?.gerarMensagem) await window.AchouLevouOpenAI.gerarMensagem();
+      if (!messageFromScreen() && window.AchouLevouOpenAI?.gerarMensagem) await window.AchouLevouOpenAI.gerarMensagem();
       const result = await save();
-      button.innerText = result.local ? '✅ Salva neste dispositivo' : '✅ Salva e confirmada';
-      const confirmation = result.local ? 'Oferta salva na fila deste dispositivo.' : `Oferta salva na fila compartilhada. ID: ${result.offer.id}`;
+      button.innerText = '✅ Salva e confirmada';
+      const confirmation = 'Oferta salva no servidor de '+affiliateProfileLabel()+'.';
       if (window.appAlert) await window.appAlert(confirmation); else alert(confirmation);
-      setTimeout(() => location.reload(), 350);
+      setTimeout(() => {button.innerText = original;},350);
     } catch (error) {
       button.innerText = '❌ Não foi salva';
       const message = `A oferta não foi salva no Achou Levou.\n\n${error.message}`;
@@ -341,7 +345,7 @@
 
   window.AchouLevouSharedOffers = {
     version: VERSION,
-    endpoint: ENDPOINT,
+    endpoint: ENDPOINTS[affiliateProfileId()],
     load,
     save,
     remove,
