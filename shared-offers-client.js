@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.1.0';
+  const VERSION = '2.1.1';
   const ENDPOINTS = {julio:'https://bot.achoulevoubot.uk/saved-offers',renata:'https://usuario2.achoulevoubot.uk/saved-offers'};
   const STORAGE_KEY = window.__achouOffersKey || ('ofertas_achou_levou:'+affiliateProfileId());
   const SYNC_MARKER = 'achou_levou_shared_sync_marker';
@@ -201,7 +201,10 @@
       const text = await response.text();
       let json = null;
       try { json = JSON.parse(text); } catch {}
-      if (response.status === 401) forgetDevice();
+      if (response.status === 401) {
+        forgetDevice();
+        throw new Error('Acesso recusado para '+affiliateProfileLabel()+'. Clique em Conectar fila e informe novamente o código cadastrado para este perfil.');
+      }
       if (!response.ok || !json?.ok) {
         throw new Error(json?.error || `A fila compartilhada respondeu com HTTP ${response.status}.`);
       }
