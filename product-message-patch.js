@@ -124,7 +124,7 @@ window.addEventListener('load', function () {
 });
 
 window.addEventListener('load', function () {
-  const STORAGE_OFERTAS = 'ofertas_achou_levou';
+  const STORAGE_OFERTAS = (window.__achouOffersKey || 'ofertas_achou_levou');
   const lista = document.getElementById('lista-salvas');
   const botaoTodas = document.getElementById('btn-enviar-todas-robo');
   if (!lista) return;
