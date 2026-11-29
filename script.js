@@ -284,6 +284,8 @@ function atualizarBotao(botao, textoTemporario, textoOriginal) {
 }
 
 btnPuxar?.addEventListener('click', async () => {
+    // A interface de progresso assume a consulta; não disparar uma segunda requisição.
+    if (window.__achouLevouProgressLookupReady) return;
     const conteudo = inputLink.value.trim();
     if (!conteudo) return alert('Cole o link!');
 

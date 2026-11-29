@@ -56,37 +56,27 @@
 
     async function fetchComProgresso(url) {
         setProgress(22, 'conectando', 'Conectando...', 'abrindo canal com a API');
-        const resposta = await fetch(url);
-        const total = Number(resposta.headers.get('content-length'));
-
-        if (!resposta.body || !total) {
-            setProgress(Math.max(progresso, 58), 'processando', 'Recebendo pacote...', 'servidor não informou o tamanho, usando etapas');
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 30000);
+        try {
+            const resposta = await fetch(url, { signal: controller.signal });
+            if (!resposta.ok) throw new Error(`Consulta indisponível (HTTP ${resposta.status})`);
             const json = await resposta.json();
+            if (json.status !== 'success' || !json.data?.title) throw new Error('Produto não localizado pela consulta');
             setProgress(86, 'processando', 'Processando dados...', 'separando nome, preço e desconto');
             return json;
+        } finally {
+            clearTimeout(timeout);
         }
-
-        const reader = resposta.body.getReader();
-        const chunks = [];
-        let recebido = 0;
-
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            chunks.push(value);
-            recebido += value.length;
-            const real = Math.round((recebido / total) * 100);
-            setProgress(24 + Math.round(real * 0.58), 'baixando dados', 'Baixando informações...', `${real}% do pacote recebido`);
-        }
-
-        const texto = await new Blob(chunks).text();
-        setProgress(88, 'processando', 'Processando dados...', 'organizando resposta da API');
-        return JSON.parse(texto);
     }
 
     btnPuxar.onclick = async () => {
         const conteudo = inputLink.value.trim();
+        // Shopee e Magalu possuem seus próprios fluxos de consulta.
+        if (/shopee|shp\.ee|collshp\.com|magazineluiza|magalu\.com\.br|magazinevoce/i.test(conteudo) || document.getElementById('input-shopee-id')?.value.trim()) return;
         if (!conteudo) return alert('Cole o link!');
+        if (btnPuxar.disabled) return;
+        btnPuxar.disabled = true;
 
         iniciarLoader();
         displayDe.value = 'R$ 0,00';
@@ -107,6 +97,10 @@
             const query = `https://api.microlink.io?url=${encodeURIComponent(urlAlvo)}&data.amz_por_r.selector=.a-price-whole&data.amz_por_c.selector=.a-price-fraction&data.amz_de.selector=.basisPrice .a-offscreen,.a-text-strike&data.ml_de_r.selector=.andes-money-amount--previous .andes-money-amount__fraction&data.ml_de_c.selector=.andes-money-amount--previous .andes-money-amount__cents&data.ml_por_r.selector=.andes-money-amount--cents-superscript .andes-money-amount__fraction,.ui-pdp-price--size-large .andes-money-amount__fraction&data.ml_por_c.selector=.andes-money-amount--cents-superscript .andes-money-amount__cents,.ui-pdp-price--size-large .andes-money-amount__cents&prerender=true`;
 
             const json = await fetchComProgresso(query);
+            if (inputLink.value.trim() !== conteudo) {
+                if (displayProduto.value === 'Buscando...') displayProduto.value = '';
+                return;
+            }
 
             if (json.data) {
                 setProgress(90, 'lendo dados', 'Lendo produto...', 'extraindo nome e valores');
@@ -116,6 +110,7 @@
                     .replace(/\|\s?Mercado\s?Livre/gi, '')
                     .replace(/- Mercado Livre/gi, '')
                     .replace(/\|\s?Shopee Brasil/gi, '')
+                    .replace(/\s*[-–|]\s*R\$\s*[\d.,]+\s*$/i, '')
                     .trim() || 'Produto encontrado';
 
                 let vPor = 'R$ 0,00';
@@ -157,12 +152,15 @@
                 await sleep(600);
             }
         } catch (erro) {
+            if (displayProduto.value === 'Buscando...') displayProduto.value = '';
             console.log('Erro no processamento:', erro);
             setProgress(100, 'erro', 'Falha na captura', 'preencha produto e preço manualmente');
             await sleep(600);
             alert('Não consegui puxar tudo automático. Você pode preencher produto e preço manualmente.');
         } finally {
+            btnPuxar.disabled = false;
             fecharLoader();
         }
     };
+    window.__achouLevouProgressLookupReady = true;
 })();
