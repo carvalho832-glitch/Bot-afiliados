@@ -279,7 +279,7 @@
       try {
         for(const item of items){
           const message=clean(typeof item==='string'?item:item.message||item.mensagem||item.texto||item.text);
-          const link=clean(item.link||message.match(/https?:\\/\\/[^\\s]+/)?.[0]||'').replace(/[),.;]+$/,'');
+          const link=clean(item.link||message.split(/\s+/).find(word=>word.startsWith('https://')||word.startsWith('http://'))||'').replace(/[),.;]+$/,'');
           if(!message||!link)continue;
           await request('',{method:'POST',body:JSON.stringify({message,link,title:item.title||item.titulo||'',price:item.price||item.preco||''})});count++;
         }
