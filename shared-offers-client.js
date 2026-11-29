@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const API_BASE = 'https://bot-afiliados-1fwi.onrender.com';
   const ENDPOINT = `${API_BASE}/shared/offers`;
   const STORAGE_KEY = 'ofertas_achou_levou';
@@ -23,6 +23,10 @@
     } catch {
       return 'julio';
     }
+  }
+
+  function localMode() {
+    return affiliateProfileId() === 'renata' || window.location.hostname === 'usuario2.achoulevoubot.uk';
   }
 
   function affiliateProfileLabel(profileId = affiliateProfileId()) {
@@ -185,7 +189,26 @@
     }
   }
 
+  function readLocalOffers() {
+    // Refuse to overwrite invalid storage rather than silently discard old offers.
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const list = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(list)) throw new Error('A fila local está em formato inválido. Nenhuma oferta foi alterada.');
+    return list;
+  }
+
+  function asRemote(item, index = 0) {
+    if (typeof item === 'string') return {id:'legacy-'+index, message:item};
+    return {...item, id:item.id || 'legacy-'+index, message:clean(item.message || item.mensagem || item.texto || item.text), title:item.title || item.titulo || '', price:item.price || item.preco || '', oldPrice:item.oldPrice || item.precoAntigo || '', coupon:item.coupon || item.cupom || '', image:item.image || item.imagem || '', createdAt:item.createdAt || item.criadoEm || ''};
+  }
+
+  function localWriteRaw(items) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    window.dispatchEvent(new CustomEvent('achoulevou:ofertas-atualizadas', {detail:{total:items.length,shared:false}}));
+  }
+
   async function load({ apply = true } = {}) {
+    if (localMode()) return readLocalOffers().map(asRemote);
     const json = await request('');
     const offers = Array.isArray(json.offers) ? json.offers : [];
     if (apply) writeLocal(offers);
@@ -199,6 +222,20 @@
     const offer = offerFromScreen(input);
     if (!offer.message) throw new Error('A mensagem da oferta ainda não foi gerada.');
     if (!offer.link) throw new Error('O link de afiliado está vazio.');
+
+    if (localMode()) {
+      const list = readLocalOffers();
+      // Keep the original array and metadata, including offers already saved.
+      const originalLink = clean(window.__achouLevouOriginalShortUrl || offer.link);
+      const existing = list.map(asRemote).find(item => item.message === offer.message);
+      if (existing) return {ok:true,offer:existing,verified:true,local:true,offers:list.map(asRemote)};
+      const id = globalThis.crypto?.randomUUID?.() || 'local-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+      const saved = {...offer,link:originalLink,id,createdAt:new Date().toISOString(),texto:offer.message,mensagem:offer.message,criadoEm:new Date().toISOString(),local:true};
+      localWriteRaw([saved,...list]);
+      const verified = readLocalOffers().map(asRemote);
+      if (!verified.some(item => item.id === id && item.message === offer.message)) throw new Error('Não foi possível confirmar a gravação local.');
+      return {ok:true,offer:saved,verified:true,local:true,offers:verified};
+    }
 
     const saved = await request('', {
       method: 'POST',
@@ -221,12 +258,19 @@
   }
 
   async function remove(id) {
+    if (localMode()) {
+      const list = readLocalOffers();
+      const kept = list.filter((item,index) => String(asRemote(item,index).id) !== String(id));
+      localWriteRaw(kept);
+      return {ok:true,local:true};
+    }
     const json = await request(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
     await load({ apply: true });
     return json;
   }
 
   async function clear() {
+    if (localMode()) {localWriteRaw([]);return {ok:true,local:true};}
     const json = await request('', { method: 'DELETE' });
     writeLocal([]);
     return json;
@@ -242,6 +286,8 @@
 
   async function initialSync() {
     installAffiliateStatus();
+    // Do not replace the local queue with a cloud snapshot in Renata mode.
+    if (localMode()) return;
 
     try {
       const before = signature(localOffers());
@@ -273,12 +319,14 @@
 
     const original = button.innerText;
     button.disabled = true;
-    button.innerText = '☁️ Salvando no servidor...';
+    button.innerText = localMode() ? '💾 Salvando neste dispositivo...' : '☁️ Salvando no servidor...';
 
     try {
+      if (localMode() && !messageFromScreen() && window.AchouLevouOpenAI?.gerarMensagem) await window.AchouLevouOpenAI.gerarMensagem();
       const result = await save();
-      button.innerText = '✅ Salva e confirmada';
-      await window.appAlert?.(`Oferta salva na fila compartilhada. ID: ${result.offer.id}`);
+      button.innerText = result.local ? '✅ Salva neste dispositivo' : '✅ Salva e confirmada';
+      const confirmation = result.local ? 'Oferta salva na fila deste dispositivo.' : `Oferta salva na fila compartilhada. ID: ${result.offer.id}`;
+      if (window.appAlert) await window.appAlert(confirmation); else alert(confirmation);
       setTimeout(() => location.reload(), 350);
     } catch (error) {
       button.innerText = '❌ Não foi salva';
