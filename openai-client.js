@@ -118,6 +118,7 @@
     if (['shopee.com.br','shopee.com','shp.ee','collshp.com'].some(pertence)) cta = 'COMPRE NA SHOPEE';
     else if (['mercadolivre.com.br','mercadolivre.com','mercadolibre.com','meli.la'].some(pertence)) cta = 'COMPRE NO MERCADO LIVRE';
     else if (['amazon.com.br','amazon.com','amzn.to','a.co'].some(pertence)) cta = 'COMPRE NA AMAZON';
+    else if (['shein.com','shein.top'].some(pertence)) cta = 'COMPRE NA SHEIN';
     const de = valorOferta(dados.precoDe);
     const por = valorOferta(dados.precoPor);
     const nome = limpar(dados.produto).replace(/[*_~]/g,'').slice(0,150);
