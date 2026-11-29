@@ -184,13 +184,15 @@
 
     function tipoAlerta(mensagem) {
         const texto = mensagem.toLowerCase();
+        if (texto.includes('erro') || texto.includes('falha') || texto.includes('não consegui') || texto.includes('inválido') || texto.includes('não foi salv') || texto.includes('código de acesso') || texto.includes('acesso recusado')) return 'danger';
         if (texto.includes('salv') || texto.includes('copiad') || texto.includes('sucesso')) return 'success';
-        if (texto.includes('erro') || texto.includes('falha') || texto.includes('não consegui') || texto.includes('inválido')) return 'danger';
         return 'info';
     }
 
     function tituloAlerta(mensagem, tipo) {
         const texto = mensagem.toLowerCase();
+        if (tipo === 'danger' && texto.includes('salv')) return 'Oferta não salva';
+        if (tipo === 'danger') return 'Atenção';
         if (texto.includes('salv')) return 'Oferta salva!';
         if (texto.includes('copiad')) return 'Copiado com sucesso!';
         if (texto.includes('link')) return 'Atenção ao link';
