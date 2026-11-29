@@ -1,5 +1,5 @@
 (() => {
-    const STORAGE_OFERTAS = 'ofertas_achou_levou';
+    const STORAGE_OFERTAS = (window.__achouOffersKey || 'ofertas_achou_levou');
     const alertOriginal = window.alert?.bind(window);
 
     function criarModal() {
@@ -315,11 +315,14 @@
             const ok = await appConfirm({
                 badge: '🗑️ Remover oferta',
                 title: 'Apagar esta oferta?',
-                message: 'Ela será removida do seu histórico salvo no celular.',
+                message: 'Ela será removida do servidor do perfil selecionado.',
                 okText: 'Sim, apagar',
                 cancelText: 'Manter'
             });
-            if (ok) removerOfertaPorId(botao.dataset.rm, botao);
+            if (ok) {
+                try {if(window.AchouLevouSharedOffers) await window.AchouLevouSharedOffers.remove(botao.dataset.rm); else removerOfertaPorId(botao.dataset.rm,botao);}
+                catch(e){await appAlert(e.message);}
+            }
             return;
         }
 
@@ -327,11 +330,14 @@
             const ok = await appConfirm({
                 badge: '🧹 Ofertas salvas',
                 title: 'Apagar todas as ofertas salvas?',
-                message: 'Isso vai limpar todos os cards do histórico no celular. Os campos da tela atual não serão alterados.',
+                message: 'Isso vai limpar todas as ofertas do servidor do perfil selecionado. Os campos da tela atual não serão alterados.',
                 okText: 'Apagar ofertas',
                 cancelText: 'Cancelar'
             });
-            if (ok) limparHistorico();
+            if (ok) {
+                try {if(window.AchouLevouSharedOffers) await window.AchouLevouSharedOffers.clear(); else limparHistorico();}
+                catch(e){await appAlert(e.message);}
+            }
             return;
         }
 
