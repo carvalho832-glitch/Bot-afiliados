@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.0.0';
+  const VERSION = '2.1.0';
   const ENDPOINTS = {julio:'https://bot.achoulevoubot.uk/saved-offers',renata:'https://usuario2.achoulevoubot.uk/saved-offers'};
   const STORAGE_KEY = window.__achouOffersKey || ('ofertas_achou_levou:'+affiliateProfileId());
   const SYNC_MARKER = 'achou_levou_shared_sync_marker';
@@ -154,13 +154,30 @@
   }
 
   const authStorageKey = () => 'achou_ofertas_access:'+affiliateProfileId();
+  function rememberedToken() {
+    try { return localStorage.getItem(authStorageKey()) || sessionStorage.getItem(authStorageKey()) || ''; }
+    catch { return sessionStorage.getItem(authStorageKey()) || ''; }
+  }
+  function rememberVerifiedToken(token) {
+    try { localStorage.setItem(authStorageKey(),token); }
+    catch { /* Browser may restrict persistent storage. */ }
+    sessionStorage.setItem(authStorageKey(),token);
+    updateAccessButtons(true);
+  }
+  function forgetDevice() {
+    try {localStorage.removeItem(authStorageKey());} catch {}
+    sessionStorage.removeItem(authStorageKey());
+    updateAccessButtons(false);
+  }
+  function updateAccessButtons(connected) {
+    const btn=byId('btn-conectar-fila'), forget=byId('btn-esquecer-fila');
+    if(btn) btn.textContent=connected?'✅ Fila de '+affiliateProfileLabel()+' conectada':'☁️ Conectar fila de '+affiliateProfileLabel();
+    if(forget) forget.hidden=!rememberedToken();
+  }
   function tokenForProfile(ask = true) {
-    let token = sessionStorage.getItem(authStorageKey()) || '';
-    if (!token && ask) {
-      token = clean(window.prompt('Código de acesso à fila de '+affiliateProfileLabel()+':') || '');
-      if (token) sessionStorage.setItem(authStorageKey(),token);
-    }
-    if (!token) throw new Error('Conecte a fila com o código de acesso do perfil.');
+    let token=rememberedToken();
+    if(!token&&ask) token=clean(window.prompt('Código de acesso à fila de '+affiliateProfileLabel()+': (será lembrado neste dispositivo)')||'');
+    if(!token) throw new Error('Conecte a fila com o código de acesso do perfil.');
     return token;
   }
   async function request(path = '', options = {}) {
@@ -184,11 +201,12 @@
       const text = await response.text();
       let json = null;
       try { json = JSON.parse(text); } catch {}
-      if (response.status === 401) sessionStorage.removeItem(authStorageKey());
+      if (response.status === 401) forgetDevice();
       if (!response.ok || !json?.ok) {
         throw new Error(json?.error || `A fila compartilhada respondeu com HTTP ${response.status}.`);
       }
       if (json.profile !== profile) throw new Error('Servidor respondeu com perfil incorreto. Operação interrompida.');
+      rememberVerifiedToken(token);
       return json;
     } catch (error) {
       if (error?.name === 'AbortError') {
@@ -266,6 +284,16 @@
       catch(e){window.appAlert?.(e.message);}
     });
     saveButton.insertAdjacentElement('afterend',btn);
+    const forget=document.createElement('button');
+    forget.type='button';forget.id='btn-esquecer-fila';forget.className='btn-main soft';
+    forget.textContent='Esquecer acesso neste dispositivo';
+    forget.addEventListener('click',()=>{
+      if(window.confirm('Esquecer o acesso de '+affiliateProfileLabel()+' neste dispositivo? As ofertas no servidor serão preservadas.')){
+        forgetDevice();
+      }
+    });
+    btn.insertAdjacentElement('afterend',forget);
+    updateAccessButtons(false);
     const old=localStorage.getItem('ofertas_achou_levou');
     if (!old) return;
     let items;try{items=JSON.parse(old);}catch{return;}
@@ -292,7 +320,7 @@
   async function initialSync() {
     installAffiliateStatus();
     mountQueueConnection();
-    if (!sessionStorage.getItem(authStorageKey())) return;
+    if (!rememberedToken()) return;
 
     try {
       const before = signature(localOffers());
@@ -352,7 +380,8 @@
     clear,
     writeLocal,
     offerFromScreen,
-    affiliateStatus: setAffiliateStatus
+    affiliateStatus: setAffiliateStatus,
+    forgetDevice
   };
 
   if (document.readyState === 'loading') {
