@@ -19,7 +19,7 @@ const displayCupom = document.getElementById('display-cupom');
 const messageBox = document.getElementById('msg-preview');
 const metaThemeColor = document.getElementById('meta-theme-color');
 
-const STORAGE_OFERTAS = 'ofertas_achou_levou';
+const STORAGE_OFERTAS = (window.__achouOffersKey || 'ofertas_achou_levou');
 const STORAGE_TEMA = 'tema_achou_levou';
 
 let ofertasSet = carregarOfertas();
@@ -27,6 +27,9 @@ let ultimaMensagemGerada = '';
 
 iniciarTema();
 renderizarOfertas();
+window.addEventListener('achoulevou:ofertas-atualizadas', event => {
+    if (event.detail?.shared) { ofertasSet = carregarOfertas(); renderizarOfertas(); }
+});
 
 function carregarOfertas() {
     try {
@@ -443,13 +446,17 @@ btnAbrirPainelBot?.addEventListener('click', () => {
     window.location.assign(`${botUrl}/painel`);
 });
 
-btnLimparOfertas?.addEventListener('click', () => {
+btnLimparOfertas?.addEventListener('click', async () => {
     if (!ofertasSet.length) {
         alert('A fila já está vazia.');
         return;
     }
 
     if (confirm('Tem certeza que deseja excluir todas as ofertas salvas?')) {
+        if (window.AchouLevouSharedOffers) {
+            try {await window.AchouLevouSharedOffers.clear();} catch(e){alert(e.message);}
+            return;
+        }
         ofertasSet = [];
         salvarOfertas();
         renderizarOfertas();
@@ -566,8 +573,12 @@ function renderizarOfertas() {
     });
 }
 
-function apagarOferta(id) {
+async function apagarOferta(id) {
     if (confirm('Deseja excluir esta oferta?')) {
+        if (window.AchouLevouSharedOffers) {
+            try {await window.AchouLevouSharedOffers.remove(id);} catch(e){alert(e.message);}
+            return;
+        }
         ofertasSet = ofertasSet.filter(o => o.id !== id);
         salvarOfertas();
         renderizarOfertas();
