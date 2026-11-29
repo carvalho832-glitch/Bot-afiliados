@@ -92,8 +92,9 @@
 
 
   // Renata: geração determinística no navegador, sem depender da API de IA.
-  const perfilAtual = new URLSearchParams(window.location.search).get('perfil') || '';
-  const modoLocal = perfilAtual.toLowerCase() === 'renata' || window.location.hostname === 'usuario2.achoulevoubot.uk';
+  const parametrosPerfil = new URLSearchParams(window.location.search);
+  const perfilAtual = parametrosPerfil.get('perfil') || parametrosPerfil.get('bot') || parametrosPerfil.get('usuario') || '';
+  const modoLocal = ['renata','usuario2','user2','2'].includes(perfilAtual.trim().toLowerCase()) || window.location.hostname === 'usuario2.achoulevoubot.uk';
   const textoBotaoLocal = '📝 Gerar mensagem';
   if (modoLocal) btnGerar.innerText = textoBotaoLocal;
 
