@@ -2,7 +2,7 @@
   'use strict';
 
   const VERSION = '1.0.0';
-  const OFFERS_KEY = 'ofertas_achou_levou';
+  const OFFERS_KEY = (window.__achouOffersKey || 'ofertas_achou_levou');
   const TRANSFERS_KEY = 'achou_levou_verified_bot_transfers';
   const CARD_SELECTOR = '#lista-salvas .saved-card';
   const BOT_BUTTON_SELECTOR = '#btn-enviar-atual-robo, #btn-enviar-todas-robo, .saved-card .btn-small.primary';
