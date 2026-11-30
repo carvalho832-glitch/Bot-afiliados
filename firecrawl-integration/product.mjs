@@ -12,11 +12,12 @@ function amount(x){if(typeof x==='number')return Number.isFinite(x)&&x>0&&x<1000
 function nodes(x){if(Array.isArray(x))return x.flatMap(nodes);if(!x||typeof x!=='object')return [];return [x,...(Array.isArray(x['@graph'])?x['@graph'].flatMap(nodes):[])];}
 export function extract(data,input){
  const meta=data?.metadata||{},final=meta.url||meta.sourceURL,identityFinal=identity(final),identityInput=identity(input);
- if(!identityFinal||!allowed(final)||(identityInput&&identityInput!==identityFinal))throw Error('Página não identifica o produto solicitado.');
+ const dest=allowed(final),src=allowed(input);const social=src?.hostname==='meli.la'&&dest&&['www.mercadolivre.com.br','mercadolivre.com.br'].includes(dest.hostname)&&/^\/social\/[^/]+\/?$/.test(dest.pathname);
+ if((!identityFinal&&!social)||!dest||(identityInput&&identityInput!==identityFinal))throw Error('Página não identifica o produto solicitado.');
  if(Number(meta.statusCode)!==200||meta.error||/captcha|access denied|verifica[cç][aã]o de seguran[cç]a|seguran[cç]a — mercado livre/i.test(clean(meta.title)))throw Error('Página indisponível ou protegida.');
  const html=data.rawHtml;if(typeof html!=='string'||html.length>8000000)throw Error('HTML ausente ou demasiado grande.');
  const candidates=[];
- for(const m of html.matchAll(/<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi)){
+ if(!social)for(const m of html.matchAll(/<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi)){
   let parsed;try{parsed=JSON.parse(m[1]);}catch{continue;}
   for(const n of nodes(parsed)){if(!(n['@type']==='Product'||Array.isArray(n['@type'])&&n['@type'].includes('Product')))continue;
    if(n.url&&identity(n.url)!==identityFinal)continue;
@@ -28,13 +29,17 @@ export function extract(data,input){
    candidates.push({title,price,old});
   }
  }
- if(!candidates.length&&identityFinal.startsWith('amazon:')){
+ if(social){
+  const parsed=spawnSync('python3',[fileURLToPath(new URL('./ml-featured.py',import.meta.url))],{input:html,encoding:'utf8',timeout:4000,maxBuffer:65536});
+  if(parsed.status===0){try{const v=JSON.parse(parsed.stdout);if(clean(v?.title)&&amount(v?.price))candidates.push({title:clean(v.title),price:amount(v.price),old:amount(v.old)>v.price?amount(v.old):null,note:clean(v.note)});}catch{}}
+ }
+ if(!candidates.length&&identityFinal?.startsWith('amazon:')){
   const parsed=spawnSync('python3',[fileURLToPath(new URL('./amazon-price.py',import.meta.url)),identityFinal.split(':')[1]],{input:html,encoding:'utf8',timeout:4000,maxBuffer:65536});
   if(parsed.status===0){try{const v=JSON.parse(parsed.stdout);if(clean(v?.title)&&amount(v?.price))candidates.push({title:clean(v.title),price:amount(v.price),old:amount(v.old)>v.price?amount(v.old):null});}catch{}}
  }
  const distinct=[...new Map(candidates.map(v=>[v.title+'|'+v.price+'|'+v.old,v])).values()];if(distinct.length!==1)throw Error('Preço não comprovado ou produto ambíguo.');
  const v=distinct[0],parts=n=>{const cents=Math.round(n*100);return [String(Math.floor(cents/100)),String(cents%100).padStart(2,'0')];};
- const [r,c]=parts(v.price);const [dr,dc]=v.old?parts(v.old):['',''];return {title:v.title,ml_por_r:r,ml_por_c:c,...(v.old?{ml_de_r:dr,ml_de_c:dc}:{}),price:v.price};
+ const [r,c]=parts(v.price);const [dr,dc]=v.old?parts(v.old):['',''];return {title:v.title,ml_por_r:r,ml_por_c:c,...(v.old?{ml_de_r:dr,ml_de_c:dc}:{}),price:v.price,...(v.note?{note:v.note}:{})};
 }
 export function installFirecrawl(app,{profile,root=path.join(os.homedir(),'.achou-levou','firecrawl'),fetcher=fetch,clock=Date.now,readProfileKey=()=>fs.readFileSync(path.join(os.homedir(),'.achou-levou','saved-offers',profile+'.key'),'utf8').trim()}={}){
  if(!['julio','renata'].includes(profile))throw Error('Invalid profile');

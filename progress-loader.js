@@ -183,6 +183,8 @@
 
                 displayPor.value = vPor;
                 displayDe.value = vDe;
+                const observation=document.getElementById('display-cupom');
+                if(json.provider==='firecrawl'&&json.data.note&&observation&&!observation.value.trim()) observation.value=json.data.note;
                 setProgress(100, 'concluído', 'Oferta encontrada!', 'dados capturados com sucesso');
                 await sleep(450);
             } else {
