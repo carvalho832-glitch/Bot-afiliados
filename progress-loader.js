@@ -92,7 +92,7 @@
 
     async function consultarFirecrawl(url) {
         let alvo; try { alvo = new URL(url); } catch { return null; }
-        if (alvo.protocol !== 'https:' || alvo.username || alvo.password || alvo.port || !['amazon.com.br','www.amazon.com.br','amzn.to','a.co','mercadolivre.com.br','www.mercadolivre.com.br','produto.mercadolivre.com.br','meli.la'].includes(alvo.hostname)) return null;
+        if (alvo.protocol !== 'https:' || alvo.username || alvo.password || alvo.port || !['amazon.com.br','www.amazon.com.br','amzn.to','a.co','link.amazon','mercadolivre.com.br','www.mercadolivre.com.br','produto.mercadolivre.com.br','meli.la'].includes(alvo.hostname)) return null;
         const selected = window.__achouOffersProfile || document.getElementById('achou-profile-select')?.value || new URLSearchParams(location.search).get('perfil') || localStorage.getItem('achou_levou_bot_profile') || 'julio';
         if (!['julio','renata'].includes(selected)) return null;
         let token; try { token=localStorage.getItem('achou_ofertas_access:'+selected)||sessionStorage.getItem('achou_ofertas_access:'+selected); } catch { return null; }

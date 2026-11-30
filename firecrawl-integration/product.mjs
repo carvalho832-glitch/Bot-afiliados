@@ -4,7 +4,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-const hosts=new Set(['www.amazon.com.br','amazon.com.br','amzn.to','a.co','www.mercadolivre.com.br','mercadolivre.com.br','produto.mercadolivre.com.br','meli.la']);
+const hosts=new Set(['www.amazon.com.br','amazon.com.br','amzn.to','a.co','link.amazon','www.mercadolivre.com.br','mercadolivre.com.br','produto.mercadolivre.com.br','meli.la']);
 export function allowed(raw){try{const u=new URL(raw);return typeof raw==='string'&&raw.length<=4000&&u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&hosts.has(u.hostname)?u:null;}catch{return null;}}
 function identity(raw){const u=allowed(raw);if(!u)return null;const p=u.pathname;if(/amazon\.com\.br$/.test(u.hostname)){const m=p.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/i);return m&&'amazon:'+m[1].toUpperCase();}if(/mercadolivre\.com\.br$/.test(u.hostname)){const wid=u.searchParams.get('wid');if(/^MLB-?\d+$/.test(wid||''))return 'ml-item:'+wid.replace('-','');const c=p.match(/\/p\/(MLB\d+)(?:\/|$)/i);if(c)return 'ml-catalog:'+c[1].toUpperCase();const i=p.match(/\/(MLB-\d+)(?:[-_/]|$)/i);return i&&'ml-item:'+i[1].replace('-','').toUpperCase();}return null;}
 const clean=x=>typeof x==='string'?x.trim().slice(0,1000):'';
