@@ -108,6 +108,42 @@
         } catch { return null; }
     }
 
+    // Não confundir o preço da vitrine com uma cotação confirmada do vendedor.
+    const priceCheck = document.createElement('div');
+    priceCheck.id='achou-price-verification';
+    priceCheck.setAttribute('role','status');
+    priceCheck.style.cssText='display:none;padding:12px;margin:10px 0;border:1px solid #ae813d;border-radius:10px;font-size:13px;line-height:1.45;color:inherit;';
+    displayPor.closest('.form-group')?.append(priceCheck);
+    if(!priceCheck.isConnected) displayPor.parentElement.parentElement.insertAdjacentElement('afterend',priceCheck);
+    let pendingPriceCheck=null;
+    function clearPriceCheck(){pendingPriceCheck=null;priceCheck.replaceChildren();priceCheck.style.display='none';}
+    function showPriceCheck(data,affiliateLink){
+        clearPriceCheck();
+        if(!data)return;
+        const current=displayPor.value;
+        const heading=document.createElement('strong');heading.textContent='Confira o preço do anúncio';
+        const info=document.createElement('p');info.style.margin='6px 0';
+        info.textContent='Vitrine pública: '+current+(data.item_id?' | Anúncio '+data.item_id:'')+(data.seller?' | '+data.seller:'')+'. O valor na conta ou no vendedor pode variar. Confira antes de divulgar.';
+        const link=document.createElement('a');link.textContent='Abrir anúncio identificado';link.target='_blank';link.rel='noopener noreferrer';
+        try{const u=new URL(data.offer_url||affiliateLink);if(u.protocol==='https:'&&['meli.la','www.mercadolivre.com.br','mercadolivre.com.br','produto.mercadolivre.com.br'].includes(u.hostname))link.href=u.href;}catch{}
+        if(!link.href){link.textContent='Confira no Mercado Livre.';}
+        link.style.cssText='display:inline-block;margin:4px 12px 4px 0;text-decoration:underline;color:inherit';
+        const confirm=document.createElement('button');confirm.type='button';confirm.textContent='Confirmar preço conferido';
+        confirm.style.cssText='padding:8px;margin:4px 0;border:1px solid currentColor;border-radius:7px;background:transparent;color:inherit;cursor:pointer';
+        pendingPriceCheck={link:inputLink.value.trim(),price:null};
+        confirm.onclick=()=>{if(!displayPor.value.trim()||!/[1-9]/.test(displayPor.value))return;pendingPriceCheck.price=displayPor.value;info.textContent='Preço conferido manualmente: '+displayPor.value+'.';confirm.textContent='Preço confirmado';};
+        priceCheck.append(heading,info,link,confirm);priceCheck.style.display='block';
+    }
+    inputLink.addEventListener('input',clearPriceCheck);
+    displayPor.addEventListener('input',()=>{if(pendingPriceCheck){pendingPriceCheck.price=null;const btn=priceCheck.querySelector('button');if(btn)btn.textContent='Confirmar preço conferido';}});
+    document.addEventListener('click',e=>{
+        if(!pendingPriceCheck||!e.target.closest('#btn-gerar,#btn-salvar,#btn-gerar-ia')||pendingPriceCheck.link!==inputLink.value.trim())return;
+        if(pendingPriceCheck.price===displayPor.value)return;
+        e.preventDefault();e.stopImmediatePropagation();
+        alert('Confira o preço no anúncio do Mercado Livre. Corrija o campo Por se necessário e clique em Confirmar preço conferido.');
+        priceCheck.scrollIntoView({block:'center'});
+    },true);
+
     btnPuxar.onclick = async () => {
         const conteudo = inputLink.value.trim();
         // Shopee e Magalu possuem seus próprios fluxos de consulta.
@@ -116,6 +152,7 @@
         if (btnPuxar.disabled) return;
         btnPuxar.disabled = true;
 
+        clearPriceCheck();
         iniciarLoader();
         displayDe.value = 'R$ 0,00';
         displayPor.value = 'R$ 0,00';
@@ -182,10 +219,11 @@
                 }
 
                 displayPor.value = vPor;
-                displayDe.value = vDe;
+                displayDe.value = vDe === 'R$ 0,00' ? '' : vDe;
                 const observation=document.getElementById('display-cupom');
                 if(json.provider==='firecrawl'&&json.data.note&&observation&&!observation.value.trim()) observation.value=json.data.note;
-                setProgress(100, 'concluído', 'Oferta encontrada!', 'dados capturados com sucesso');
+                if(json.data.price_source==='vitrine_publica')showPriceCheck(json.data,urlAlvo);
+                setProgress(100, 'concluído', 'Oferta encontrada!', json.provider==='firecrawl'?'dados capturados pelo Firecrawl':'dados capturados pelo Microlink');
                 await sleep(450);
             } else {
                 setProgress(100, 'sem dados', 'Busca concluída', 'preencha os campos manualmente se precisar');

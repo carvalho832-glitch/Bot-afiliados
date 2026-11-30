@@ -31,7 +31,7 @@ export function extract(data,input){
  }
  if(social){
   const parsed=spawnSync('python3',[fileURLToPath(new URL('./ml-featured.py',import.meta.url))],{input:html,encoding:'utf8',timeout:4000,maxBuffer:65536});
-  if(parsed.status===0){try{const v=JSON.parse(parsed.stdout);if(clean(v?.title)&&amount(v?.price))candidates.push({title:clean(v.title),price:amount(v.price),old:amount(v.old)>v.price?amount(v.old):null,note:clean(v.note)});}catch{}}
+  if(parsed.status===0){try{const v=JSON.parse(parsed.stdout);if(clean(v?.title)&&amount(v?.price))candidates.push({title:clean(v.title),price:amount(v.price),old:amount(v.old)>v.price?amount(v.old):null,note:clean(v.note),item_id:v.item_id,catalog_id:v.catalog_id,offer_url:v.offer_url,seller:clean(v.seller),price_source:'vitrine_publica',price_verified:false});}catch{}}
  }
  if(!candidates.length&&identityFinal?.startsWith('amazon:')){
   const parsed=spawnSync('python3',[fileURLToPath(new URL('./amazon-price.py',import.meta.url)),identityFinal.split(':')[1]],{input:html,encoding:'utf8',timeout:4000,maxBuffer:65536});
@@ -39,7 +39,7 @@ export function extract(data,input){
  }
  const distinct=[...new Map(candidates.map(v=>[v.title+'|'+v.price+'|'+v.old,v])).values()];if(distinct.length!==1)throw Error('Preço não comprovado ou produto ambíguo.');
  const v=distinct[0],parts=n=>{const cents=Math.round(n*100);return [String(Math.floor(cents/100)),String(cents%100).padStart(2,'0')];};
- const [r,c]=parts(v.price);const [dr,dc]=v.old?parts(v.old):['',''];return {title:v.title,ml_por_r:r,ml_por_c:c,...(v.old?{ml_de_r:dr,ml_de_c:dc}:{}),price:v.price,...(v.note?{note:v.note}:{})};
+ const [r,c]=parts(v.price);const [dr,dc]=v.old?parts(v.old):['',''];return {title:v.title,ml_por_r:r,ml_por_c:c,...(v.old?{ml_de_r:dr,ml_de_c:dc}:{}),price:v.price,...(v.note?{note:v.note}:{}),...(v.price_source?{price_source:v.price_source,price_verified:false,item_id:v.item_id,catalog_id:v.catalog_id,offer_url:v.offer_url,seller:v.seller}:{})};
 }
 export function installFirecrawl(app,{profile,root=path.join(os.homedir(),'.achou-levou','firecrawl'),fetcher=fetch,clock=Date.now,readProfileKey=()=>fs.readFileSync(path.join(os.homedir(),'.achou-levou','saved-offers',profile+'.key'),'utf8').trim()}={}){
  if(!['julio','renata'].includes(profile))throw Error('Invalid profile');
