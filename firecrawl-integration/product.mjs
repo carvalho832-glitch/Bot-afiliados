@@ -56,10 +56,10 @@ export function installFirecrawl(app,{profile,root=path.join(os.homedir(),'.acho
   try{
    fs.mkdirSync(root,{recursive:true,mode:0o700});let usage=[];try{usage=JSON.parse(fs.readFileSync(usagePath,'utf8'));if(!Array.isArray(usage))throw Error('Invalid usage');}catch(e){if(e.code!=='ENOENT')return fail(503,'Controle de cota indisponível.');}
    const t=clock();usage=usage.filter(v=>Number.isFinite(v)&&v>t-31*86400000);
-   if(usage.length>=450||usage.filter(v=>v>t-86400000).length>=15)return fail(429,'Limite preventivo de consultas atingido.');
+   if(usage.length>=450)return fail(429,'Limite preventivo de 450 consultas por perfil em 31 dias atingido.');
    usage.push(t);const tmp=usagePath+'.'+crypto.randomUUID();fs.writeFileSync(tmp,JSON.stringify(usage),{mode:0o600,flag:'wx'});fs.renameSync(tmp,usagePath);
    const response=await fetcher('https://api.firecrawl.dev/v2/scrape',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({url:u.href,formats:['rawHtml'],onlyMainContent:false,timeout:18000}),signal:AbortSignal.timeout(22000),redirect:'error'});
-   if(!response.ok)return fail([401,402,429].includes(response.status)?429:502,'Firecrawl indisponível ou limite atingido.');
+   if(!response.ok)return fail([402,429].includes(response.status)?429:502,'Serviço Firecrawl retornou HTTP '+response.status+'.');
    const result=await response.json();if(!result.success)return fail(422,'Não foi possível consultar o produto.');
    let data;try{data=extract(result.data,u.href);}catch(e){return fail(422,e.message);}
    if(cache.size>=100)cache.delete(cache.keys().next().value);cache.set(u.href,{at:clock(),data});return res.json({ok:true,profile,status:'success',data,provider:'firecrawl'});

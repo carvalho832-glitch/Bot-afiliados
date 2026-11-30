@@ -90,22 +90,27 @@
         }
     }
 
+    let firecrawlFailure='';
     async function consultarFirecrawl(url) {
         let alvo; try { alvo = new URL(url); } catch { return null; }
         if (alvo.protocol !== 'https:' || alvo.username || alvo.password || alvo.port || !['amazon.com.br','www.amazon.com.br','amzn.to','a.co','link.amazon','mercadolivre.com.br','www.mercadolivre.com.br','produto.mercadolivre.com.br','meli.la'].includes(alvo.hostname)) return null;
         const selected = window.__achouOffersProfile || document.getElementById('achou-profile-select')?.value || new URLSearchParams(location.search).get('perfil') || localStorage.getItem('achou_levou_bot_profile') || 'julio';
         if (!['julio','renata'].includes(selected)) return null;
         let token; try { token=localStorage.getItem('achou_ofertas_access:'+selected)||sessionStorage.getItem('achou_ofertas_access:'+selected); } catch { return null; }
-        if (!token) return null;
+        if (!token) {firecrawlFailure='Firecrawl: conecte a fila do perfil para consultar.';return null;}
         const base = selected==='renata'?'https://usuario2.achoulevoubot.uk':'https://bot.achoulevoubot.uk';
         setProgress(20,'consultando','Consultando Firecrawl...','identificando o produto e o preço');
         try {
             const r=await fetch(base+'/firecrawl/produto',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({url}),signal:AbortSignal.timeout(25000),cache:'no-store',credentials:'omit',redirect:'error'});
-            if (!r.ok) return null;
+            if (!r.ok) {
+                const detail=await r.json().catch(()=>null);
+                firecrawlFailure='Firecrawl (HTTP '+r.status+'): '+(typeof detail?.error==='string'?detail.error.slice(0,180):'consulta indisponível.');
+                return null;
+            }
             const j=await r.json();
             if(j.profile!==selected||j.provider!=='firecrawl'||j.status!=='success'||!j.data?.title||!Number.isFinite(j.data.price)||j.data.price<=0) return null;
             return j;
-        } catch { return null; }
+        } catch { firecrawlFailure='Firecrawl: falha de comunicação.';return null; }
     }
 
     // Não confundir o preço da vitrine com uma cotação confirmada do vendedor.
@@ -152,6 +157,7 @@
         if (btnPuxar.disabled) return;
         btnPuxar.disabled = true;
 
+        firecrawlFailure='';
         clearPriceCheck();
         iniciarLoader();
         displayDe.value = 'R$ 0,00';
@@ -171,7 +177,10 @@
             const urlAlvo = urlMatch[0];
             const query = `https://api.microlink.io?url=${encodeURIComponent(urlAlvo)}&data.amz_por_r.selector=.a-price-whole&data.amz_por_c.selector=.a-price-fraction&data.amz_de.selector=.basisPrice .a-offscreen,.a-text-strike&data.ml_de_r.selector=.andes-money-amount--previous .andes-money-amount__fraction&data.ml_de_c.selector=.andes-money-amount--previous .andes-money-amount__cents&data.ml_por_r.selector=.andes-money-amount--cents-superscript .andes-money-amount__fraction,.ui-pdp-price--size-large .andes-money-amount__fraction&data.ml_por_c.selector=.andes-money-amount--cents-superscript .andes-money-amount__cents,.ui-pdp-price--size-large .andes-money-amount__cents&prerender=true`;
 
-            const json = await consultarFirecrawl(urlAlvo) || await fetchComProgresso(query);
+            const primary=await consultarFirecrawl(urlAlvo);
+            if (inputLink.value.trim()!==conteudo)return;
+            if(!primary)setProgress(24,'reserva','Consultando Microlink...','Firecrawl não retornou dados');
+            const json=primary||await fetchComProgresso(query);
             if (inputLink.value.trim() !== conteudo) {
                 if (displayProduto.value === 'Buscando...') displayProduto.value = '';
                 return;
@@ -236,7 +245,7 @@
             await sleep(600);
             if (displayDe.value === 'R$ 0,00') displayDe.value = '';
             if (displayPor.value === 'R$ 0,00') displayPor.value = '';
-            alert(erro.code === 'MICROLINK_QUOTA' ? erro.message : 'Não consegui puxar tudo automático. Você pode preencher produto e preço manualmente.');
+            alert((firecrawlFailure?firecrawlFailure+'\n\n':'')+(erro.code === 'MICROLINK_QUOTA' ? erro.message : 'Não consegui puxar tudo automático. Você pode preencher produto e preço manualmente.'));
         } finally {
             btnPuxar.disabled = false;
             fecharLoader();
