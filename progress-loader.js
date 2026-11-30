@@ -54,16 +54,36 @@
         }, 360);
     }
 
+    const lookupCache = new Map();
+    let quotaUntil = 0;
+    function quotaError() {
+        const error = new Error('Limite de consultas do Microlink atingido (HTTP 429). Aguarde a liberação do serviço ou preencha os dados manualmente.');
+        error.code = 'MICROLINK_QUOTA';
+        return error;
+    }
     async function fetchComProgresso(url) {
+        const cached = lookupCache.get(url);
+        if (cached && Date.now() - cached.at < 120000) return cached.data;
+        if (Date.now() < quotaUntil) throw quotaError();
         setProgress(22, 'conectando', 'Conectando...', 'abrindo canal com a API');
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 30000);
         try {
             const resposta = await fetch(url, { signal: controller.signal });
+            if (resposta.status === 429) {
+                const retry = resposta.headers?.get('retry-after');
+                const delay = retry && /^\d+$/.test(retry) ? Number(retry) * 1000 : retry ? Date.parse(retry) - Date.now() : 60000;
+                quotaUntil = Date.now() + (Number.isFinite(delay) ? Math.max(60000, delay) : 60000);
+                throw quotaError();
+            }
             if (!resposta.ok) throw new Error(`Consulta indisponível (HTTP ${resposta.status})`);
             const json = await resposta.json();
             if (json.status !== 'success' || !json.data?.title) throw new Error('Produto não localizado pela consulta');
             setProgress(86, 'processando', 'Processando dados...', 'separando nome, preço e desconto');
+            if (json.data.ml_por_r || json.data.amz_por_r || json.data.price) {
+                if (lookupCache.size >= 30) lookupCache.delete(lookupCache.keys().next().value);
+                lookupCache.set(url, { at: Date.now(), data: json });
+            }
             return json;
         } finally {
             clearTimeout(timeout);
@@ -156,7 +176,9 @@
             console.log('Erro no processamento:', erro);
             setProgress(100, 'erro', 'Falha na captura', 'preencha produto e preço manualmente');
             await sleep(600);
-            alert('Não consegui puxar tudo automático. Você pode preencher produto e preço manualmente.');
+            if (displayDe.value === 'R$ 0,00') displayDe.value = '';
+            if (displayPor.value === 'R$ 0,00') displayPor.value = '';
+            alert(erro.code === 'MICROLINK_QUOTA' ? erro.message : 'Não consegui puxar tudo automático. Você pode preencher produto e preço manualmente.');
         } finally {
             btnPuxar.disabled = false;
             fecharLoader();
