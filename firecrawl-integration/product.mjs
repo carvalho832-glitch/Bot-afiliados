@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 const hosts=new Set(['www.amazon.com.br','amazon.com.br','amzn.to','a.co','www.mercadolivre.com.br','mercadolivre.com.br','produto.mercadolivre.com.br','meli.la']);
 export function allowed(raw){try{const u=new URL(raw);return typeof raw==='string'&&raw.length<=4000&&u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&hosts.has(u.hostname)?u:null;}catch{return null;}}
 function identity(raw){const u=allowed(raw);if(!u)return null;const p=u.pathname;if(/amazon\.com\.br$/.test(u.hostname)){const m=p.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/i);return m&&'amazon:'+m[1].toUpperCase();}if(/mercadolivre\.com\.br$/.test(u.hostname)){const wid=u.searchParams.get('wid');if(/^MLB-?\d+$/.test(wid||''))return 'ml-item:'+wid.replace('-','');const c=p.match(/\/p\/(MLB\d+)(?:\/|$)/i);if(c)return 'ml-catalog:'+c[1].toUpperCase();const i=p.match(/\/(MLB-\d+)(?:[-_/]|$)/i);return i&&'ml-item:'+i[1].replace('-','').toUpperCase();}return null;}
@@ -25,6 +27,10 @@ export function extract(data,input){
    let old=null;for(const s of Array.isArray(o.priceSpecification)?o.priceSpecification:[o.priceSpecification]){if(s?.priceCurrency==='BRL'&&/(?:ListPrice|StrikethroughPrice)$/.test(String(s.priceType||''))){const v=amount(s.price);if(v>price)old=v;}}
    candidates.push({title,price,old});
   }
+ }
+ if(!candidates.length&&identityFinal.startsWith('amazon:')){
+  const parsed=spawnSync('python3',[fileURLToPath(new URL('./amazon-price.py',import.meta.url)),identityFinal.split(':')[1]],{input:html,encoding:'utf8',timeout:4000,maxBuffer:65536});
+  if(parsed.status===0){try{const v=JSON.parse(parsed.stdout);if(clean(v?.title)&&amount(v?.price))candidates.push({title:clean(v.title),price:amount(v.price),old:amount(v.old)>v.price?amount(v.old):null});}catch{}}
  }
  const distinct=[...new Map(candidates.map(v=>[v.title+'|'+v.price+'|'+v.old,v])).values()];if(distinct.length!==1)throw Error('Preço não comprovado ou produto ambíguo.');
  const v=distinct[0],parts=n=>{const cents=Math.round(n*100);return [String(Math.floor(cents/100)),String(cents%100).padStart(2,'0')];};
