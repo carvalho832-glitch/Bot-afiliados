@@ -91,126 +91,31 @@
   }
 
 
-  // Renata: geração determinística no navegador, sem depender da API de IA.
-  const parametrosPerfil = new URLSearchParams(window.location.search);
-  const perfilAtual = parametrosPerfil.get('perfil') || parametrosPerfil.get('bot') || parametrosPerfil.get('usuario') || '';
-  const modoLocal = ['renata','usuario2','user2','2'].includes(perfilAtual.trim().toLowerCase()) || window.location.hostname === 'usuario2.achoulevoubot.uk';
   const textoBotaoLocal = '📝 Gerar mensagem';
-  if (modoLocal) btnGerar.innerText = textoBotaoLocal;
-
-  function valorOferta(valor) {
-    const s = limpar(valor).replace(/^R\$\s*/i, '').trim();
-    if (!/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$|^\d+\.\d{1,2}$/.test(s)) return null;
-    const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(?:\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }
-  function moedaOferta(n) {
-    return n.toLocaleString('pt-BR', {style:'currency', currency:'BRL'}).replace(/\u00a0/g,' ');
-  }
-  function gerarLocal(dados) {
-    const link = dados.link.replace(/[),.;]+$/, '');
-    let u;
-    try { u = new URL(link); } catch {}
-    if (!u || !['http:','https:'].includes(u.protocol) || !u.hostname || u.username || u.password) throw new Error('Cole um link de afiliado válido.');
-    const h = u.hostname.toLowerCase().replace(/\.$/, '');
-    const pertence = d => h === d || h.endsWith('.'+d);
-    let cta = 'COMPRE AQUI';
-    if (['shopee.com.br','shopee.com','shp.ee','collshp.com'].some(pertence)) cta = 'COMPRE NA SHOPEE';
-    else if (['mercadolivre.com.br','mercadolivre.com','mercadolibre.com','meli.la'].some(pertence)) cta = 'COMPRE NO MERCADO LIVRE';
-    else if (['amazon.com.br','amazon.com','amzn.to','a.co'].some(pertence)) cta = 'COMPRE NA AMAZON';
-    else if (['shein.com','shein.top'].some(pertence)) cta = 'COMPRE NA SHEIN';
-    const de = valorOferta(dados.precoDe);
-    const por = valorOferta(dados.precoPor);
-    const nome = limpar(dados.produto).replace(/[*_~]/g,'').slice(0,150);
-    const linhas = ['🚨 *ACHADINHO IMPERDÍVEL!* 😍', '', 'Olha essa oportunidade de economizar! 🔥', ''];
-    if (nome && !/^(?:buscando|carregando|oferta especial|produto não identificado|não informado|não encontrado|produto|[-–]+)[.!… ]*$/i.test(nome)) linhas.push('📦 *'+nome+'*','');
-    if (por !== null) {
-      if (de !== null && de > por) linhas.push('❌ De: ~'+moedaOferta(de)+'~', '🔥 Por: *'+moedaOferta(por)+'*');
-      else linhas.push('🔥 Por apenas: *'+moedaOferta(por)+'*');
-    } else linhas.push('💰 Confira o preço no link.');
-    if (dados.cupom && !/^(?:0|não informado)$/i.test(dados.cupom)) linhas.push('🎫 *Cupom:* '+dados.cupom);
-    linhas.push('', '⏳ Aproveite enquanto a oferta estiver disponível!', '', '🛒 *'+cta+':*', '👇 '+link, '', '⚠️ Preço e disponibilidade sujeitos a alteração.');
-    return {ok:true,provider:'local',model:'template-padrao',fallback:false,mensagem:linhas.join('\n')};
-  }
+  btnGerar.innerText = textoBotaoLocal;
 
   async function gerarMensagem() {
     if (geracaoEmAndamento) return geracaoEmAndamento;
-
     const dados = dadosDaTela();
-    if (modoLocal) {
-      try {
-        const resultado = gerarLocal(dados);
-        aplicarMensagem(resultado.mensagem);
-        btnGerar.innerText = textoBotaoLocal;
-        return resultado;
-      } catch (error) {
-        alert(error.message);
-        return null;
-      }
-    }
-    if (!dados.produto || /buscando/i.test(dados.produto)) {
-      alert('Puxe os dados primeiro ou preencha o produto manualmente!');
-      return null;
-    }
-    if (!dados.link) {
-      alert('Cole o link de afiliado antes de gerar a mensagem.');
-      return null;
-    }
-
-    const textoOriginal = '🤖 Gerar mensagem com IA';
+    if (!dados.link) { alert('Cole o link de afiliado antes de gerar a mensagem.'); return null; }
     btnGerar.disabled = true;
-    btnGerar.innerText = '✨ Clara criando...';
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    const avisoEspera = setTimeout(() => {
-      if (btnGerar.disabled) btnGerar.innerText = '⏳ Aguardando a Clara...';
-    }, 18000);
-
-    geracaoEmAndamento = (async () => {
-      try {
-        const resposta = await fetch(`${API_URL}/gerar-mensagem`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json'
-          },
-          body: JSON.stringify(dados),
-          cache: 'no-store',
-          credentials: 'omit',
-          signal: controller.signal
-        });
-
-        const json = await lerJson(resposta);
-        if (!resposta.ok || !json?.ok || !json?.mensagem) {
-          throw new Error(json?.error || json?.detalhe || `Falha HTTP ${resposta.status}.`);
-        }
-
-        aplicarMensagem(json.mensagem);
-
-        if (json.fallback) {
-          restaurarBotao(textoOriginal, '⚠️ Mensagem local', 1700);
-          avisarFallbackUmaVez(json.warning);
-        } else {
-          restaurarBotao(textoOriginal, '✅ Criada pela Clara');
-        }
-
-        return json;
-      } catch (error) {
-        btnGerar.disabled = false;
-        btnGerar.innerText = textoOriginal;
-        const detalhe = error?.name === 'AbortError'
-          ? 'A Clara/OpenAI demorou mais de 100 segundos para responder.'
-          : String(error?.message || error);
-        alert(`Não foi possível gerar a mensagem com IA.\n\n${detalhe}`);
-        throw error;
-      } finally {
-        clearTimeout(timeout);
-        clearTimeout(avisoEspera);
-        geracaoEmAndamento = null;
-      }
-    })();
-
+    btnGerar.innerText = '✨ Gerando mensagem...';
+    geracaoEmAndamento = Promise.resolve().then(async () => {
+      if (!window.AchouLevouSharedOffers?.generateMessage) throw new Error('Atualize o painel para carregar o novo gerador.');
+      const resultado = await window.AchouLevouSharedOffers.generateMessage(dados);
+      if (!resultado?.mensagem) throw new Error('O servidor não retornou a mensagem.');
+      if (JSON.stringify(dadosDaTela()) !== JSON.stringify(dados)) throw new Error('Os dados da oferta mudaram durante a geração. Gere novamente.');
+      aplicarMensagem(resultado.mensagem);
+      return resultado;
+    }).catch(error => {
+      const msg = 'Não foi possível gerar a mensagem. '+error.message;
+      if (window.appAlert) window.appAlert(msg); else alert(msg);
+      return null;
+    }).finally(() => {
+      btnGerar.disabled = false;
+      btnGerar.innerText = textoBotaoLocal;
+      geracaoEmAndamento = null;
+    });
     return geracaoEmAndamento;
   }
 
