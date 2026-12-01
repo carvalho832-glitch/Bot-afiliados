@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.1.1';
+  const VERSION = '2.2.0';
   const ENDPOINTS = {julio:'https://bot.achoulevoubot.uk/saved-offers',renata:'https://usuario2.achoulevoubot.uk/saved-offers'};
   const STORAGE_KEY = window.__achouOffersKey || ('ofertas_achou_levou:'+affiliateProfileId());
   const SYNC_MARKER = 'achou_levou_shared_sync_marker';
@@ -384,7 +384,8 @@
     writeLocal,
     offerFromScreen,
     affiliateStatus: setAffiliateStatus,
-    forgetDevice
+    forgetDevice,
+    generateMessage: dados => request('/generate-message',{method:'POST',body:JSON.stringify(dados)})
   };
 
   if (document.readyState === 'loading') {
