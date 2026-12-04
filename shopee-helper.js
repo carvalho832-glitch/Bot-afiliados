@@ -1,7 +1,17 @@
 (() => {
     // Consulta de catalogo compartilhada na API ativa do Google Cloud.
     // A identidade do afiliado e o link original continuam definidos pelo painel.
-    const API_URL = 'https://usuario2.achoulevoubot.uk';
+    const API_RENATA = 'https://usuario2.achoulevoubot.uk';
+    const API_JULIO = 'https://busca-julio.achoulevoubot.uk';
+
+    function apiShopeeAtiva() {
+        const params = new URLSearchParams(window.location.search);
+        let salvo = '';
+        try { salvo = localStorage.getItem('achou_levou_bot_profile') || ''; } catch {}
+        const perfil = String(params.get('perfil') || params.get('bot') || params.get('usuario') || salvo || 'julio')
+            .trim().toLowerCase();
+        return ['renata', 'usuario2', 'user2', '2'].includes(perfil) ? API_RENATA : API_JULIO;
+    }
 
     const inputLink = document.getElementById('input-link');
     const btnPuxar = document.getElementById('btn-puxar');
@@ -179,7 +189,7 @@
         if (link) params.set('url', link);
         else if (idProduto) params.set('id', idProduto);
 
-        const resposta = await fetch(`${API_URL}/shopee/produto?${params.toString()}`, {
+        const resposta = await fetch(`${apiShopeeAtiva()}/shopee/produto?${params.toString()}`, {
             method: 'GET',
             headers: { Accept: 'application/json' },
             cache: 'no-store',
