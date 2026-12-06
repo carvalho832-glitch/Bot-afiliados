@@ -59,6 +59,18 @@
     return texto && texto !== 'Aguardando geração...' ? texto : '';
   }
 
+  // Retira só o gancho do gerador. O corpo e os rascunhos editados ficam intactos.
+  function mensagemSemGancho(resultado) {
+    const texto = String(resultado.mensagem || '').trim();
+    const quebra = texto.indexOf('\n');
+    if (quebra < 0) return texto;
+    const primeira = texto.slice(0, quebra).trim();
+    const corpo = texto.slice(quebra + 1).trimStart();
+    const gancho = String(resultado.gancho || '').trim();
+    if (gancho && primeira.endsWith('*' + gancho + '!*') && corpo) return corpo;
+    return texto;
+  }
+
   function aplicarMensagem(texto) {
     const mensagem = String(texto || '').trim();
     window.__ultimaMensagemAchouLevou = mensagem;
@@ -105,8 +117,9 @@
       const resultado = await window.AchouLevouSharedOffers.generateMessage(dados);
       if (!resultado?.mensagem) throw new Error('O servidor não retornou a mensagem.');
       if (JSON.stringify(dadosDaTela()) !== JSON.stringify(dados)) throw new Error('Os dados da oferta mudaram durante a geração. Gere novamente.');
-      aplicarMensagem(resultado.mensagem);
-      return resultado;
+      const mensagem = mensagemSemGancho(resultado);
+      aplicarMensagem(mensagem);
+      return { ...resultado, mensagem };
     }).catch(error => {
       const msg = 'Não foi possível gerar a mensagem. '+error.message;
       if (window.appAlert) window.appAlert(msg); else alert(msg);
