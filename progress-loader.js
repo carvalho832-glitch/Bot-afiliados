@@ -175,6 +175,32 @@
 
             setProgress(14, 'validando', 'Validando link...', 'preparando captura da oferta');
             const urlAlvo = urlMatch[0];
+
+            const parsed = new URL(urlAlvo);
+            if (['onelink.shein.com','br.shein.com'].includes(parsed.hostname)) {
+                displayPor.value = '';
+                displayDe.value = '';
+                const selected = window.__achouOffersProfile || document.getElementById('achou-profile-select')?.value || new URLSearchParams(location.search).get('perfil') || localStorage.getItem('achou_levou_bot_profile') || 'julio';
+                if (!['julio','1','usuario1','user1'].includes(selected.toLowerCase())) {
+                    throw new Error('Neste perfil, preencha a oferta SHEIN manualmente.');
+                }
+                const token = localStorage.getItem('achou_ofertas_access:julio') || sessionStorage.getItem('achou_ofertas_access:julio');
+                if (!token) throw new Error('Conecte a fila do Júlio antes de puxar um produto SHEIN.');
+                setProgress(20, 'consultando', 'Buscando na SHEIN...', 'identificando o anúncio');
+                const response = await fetch('https://busca-julio.achoulevoubot.uk/shopee/produto?loja=shein', {
+                    method: 'POST', headers: {Authorization:'Bearer '+token, 'Content-Type':'application/json'},
+                    body: JSON.stringify({url:urlAlvo}), signal:AbortSignal.timeout(29000), credentials:'omit', cache:'no-store', redirect:'error'
+                });
+                if (inputLink.value.trim()!==conteudo) return;
+                const result = await response.json();
+                if (inputLink.value.trim()!==conteudo) return;
+                if (!response.ok || !result.ok || !result.title) throw new Error(result.error || 'Não consegui confirmar o nome do produto.');
+                displayProduto.value = result.title;
+                setProgress(100, 'concluído', 'Produto encontrado', 'confira a variação e digite o preço');
+                await sleep(500);
+                if (inputLink.value.trim()===conteudo) alert('Confirme a opção (por exemplo, 1 par ou kit) na SHEIN e informe o preço no campo Por. O link de afiliado foi mantido.');
+                return;
+            }
             const query = `https://api.microlink.io?url=${encodeURIComponent(urlAlvo)}&data.amz_por_r.selector=.a-price-whole&data.amz_por_c.selector=.a-price-fraction&data.amz_de.selector=.basisPrice .a-offscreen,.a-text-strike&data.ml_de_r.selector=.andes-money-amount--previous .andes-money-amount__fraction&data.ml_de_c.selector=.andes-money-amount--previous .andes-money-amount__cents&data.ml_por_r.selector=.andes-money-amount--cents-superscript .andes-money-amount__fraction,.ui-pdp-price--size-large .andes-money-amount__fraction&data.ml_por_c.selector=.andes-money-amount--cents-superscript .andes-money-amount__cents,.ui-pdp-price--size-large .andes-money-amount__cents&prerender=true`;
 
             const primary=await consultarFirecrawl(urlAlvo);
@@ -245,6 +271,7 @@
             await sleep(600);
             if (displayDe.value === 'R$ 0,00') displayDe.value = '';
             if (displayPor.value === 'R$ 0,00') displayPor.value = '';
+            if (/^https:\/\/(?:onelink|br)\.shein\.com\//i.test(conteudo)) { if(inputLink.value.trim()===conteudo) alert(String(erro.message || 'Falha na busca SHEIN.')); return; }
             alert((firecrawlFailure?firecrawlFailure+'\n\n':'')+(erro.code === 'MICROLINK_QUOTA' ? erro.message : 'Não consegui puxar tudo automático. Você pode preencher produto e preço manualmente.'));
         } finally {
             btnPuxar.disabled = false;
