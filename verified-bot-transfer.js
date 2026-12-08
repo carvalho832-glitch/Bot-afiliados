@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.0.1';
   const OFFERS_KEY = (window.__achouOffersKey || 'ofertas_achou_levou');
   const TRANSFERS_KEY = 'achou_levou_verified_bot_transfers';
   const CARD_SELECTOR = '#lista-salvas .saved-card';
@@ -166,6 +166,12 @@
     button.innerText = busy ? label : original;
   }
 
+  function returnToProductLink() {
+    const field = document.getElementById('input-link');
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    field?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' });
+  }
+
   async function transferOffers(offers, button) {
     const messages = offers.map(offerMessage).filter(Boolean);
     if (!messages.length) throw new Error('Nenhuma mensagem válida foi encontrada.');
@@ -187,7 +193,7 @@
         ? '\n\n⚠️ A fila já estava iniciada.'
         : '\n\nA fila continua parada. Nenhuma mensagem foi disparada agora.';
 
-      alert(
+      await (window.appAlert || window.alert)(
         `✅ ${verification.added} oferta(s) confirmada(s) na fila de ${profile.label}.` +
         `\nTotal atual da fila: ${verification.queueTotal ?? 'confirmado'}.` +
         runningNote
@@ -286,6 +292,7 @@
       }
 
       await transferOffers(offers, button);
+      returnToProductLink();
     } catch (error) {
       alert(`❌ Não foi possível confirmar a transferência.\n\n${error.message || error}`);
       setButtonBusy(button, false, '');
