@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '2.2.0';
+  const VERSION = '2.2.1';
   const ENDPOINTS = {julio:'https://bot.achoulevoubot.uk/saved-offers',renata:'https://usuario2.achoulevoubot.uk/saved-offers'};
   const STORAGE_KEY = window.__achouOffersKey || ('ofertas_achou_levou:'+affiliateProfileId());
   const SYNC_MARKER = 'achou_levou_shared_sync_marker';
@@ -362,6 +362,11 @@
       button.innerText = '✅ Salva e confirmada';
       const confirmation = 'Oferta salva no servidor de '+affiliateProfileLabel()+'.';
       if (window.appAlert) await window.appAlert(confirmation); else alert(confirmation);
+      requestAnimationFrame(() => {
+        const field = byId('input-link');
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        field?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' });
+      });
       setTimeout(() => {button.innerText = original;},350);
     } catch (error) {
       button.innerText = '❌ Não foi salva';
